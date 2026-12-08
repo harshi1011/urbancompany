@@ -273,7 +273,7 @@ Every fix stays within the case rules: no discounts, price changes or changes to
 <p class="note" id="upmsg" role="status"></p>
 <details><summary class="note">Or paste reviews</summary><textarea id="paste" placeholder="One review per line, or separated by a line of ----"></textarea>
 <div class="tools" style="margin-top:6px"><button class="btn" id="addPaste">Add pasted text</button></div></details>
-<div class="tools" style="margin-top:10px"><label class="note" for="srcsel">Source</label><select id="srcsel"><option value="">Detect from file</option><option value="PLAY">Play Store</option><option value="APPSTORE">App Store</option><option value="REDDIT">Reddit</option><option value="YOUTUBE">YouTube</option><option value="OTHER">Other or mixed</option></select><button class="btn" id="clear">Clear all</button></div>
+<div class="tools" style="margin-top:10px"><button class="btn" id="clear">Clear all</button><span class="note">The source of each file is detected from its format and shown in Ready to code.</span></div>
 <div id="linkwarn"></div></div>
 <div class="card c5"><h3>Ready to code</h3><div id="inbox" class="note">Nothing added yet.</div>
 <p class="note" style="color:var(--ink)"><b>Free version:</b> Live AI coding is off in this free version. Try the built-in demo with <b>Load the 30-review test file</b>, or open the <a href="https://claude.ai/artifact/JVrB2EaPQ13ahDda6MkUHN" target="_blank" rel="noopener">Claude version</a> to code new posts.</p><p class="note">Which file? Use the .txt a <a href="#scripts">collection script</a> downloads, such as your <b>playstoreResearch.txt</b> or <b>Reddit_Research.txt</b>. For a quick test, <button class="btn" type="button" id="loadtest">Load the 30-review test file</button> (30 Play Store reviews from the 7 Dec export, about a minute to code). Because they are already in the baseline, keep <b>Skip reviews already in the 7 Dec baseline</b> unticked to code them.</p>
@@ -588,7 +588,7 @@ const BASE=D.base,MAX=300,BATCH=15,CODES=Object.keys(PL),SCOPES=Object.keys(SCL)
 let POSTS=[],RES=[],RUNS=[],ctl=null,CUR=null,CURROWS=null;
 const MON={january:1,february:2,march:3,april:4,may:5,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
 const toDate=s=>{if(!s)return'';let m=s.match(/(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];m=s.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);if(m&&MON[m[2].toLowerCase()])return `${m[3]}-${String(MON[m[2].toLowerCase()]).padStart(2,'0')}-${m[1].padStart(2,'0')}`;m=s.match(/([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})/);if(m&&MON[m[1].toLowerCase()])return `${m[3]}-${String(MON[m[1].toLowerCase()]).padStart(2,'0')}-${m[2].padStart(2,'0')}`;return''};
-const detect=(name,t)=>{const h=t.slice(0,300).toUpperCase();if(/APP STORE/.test(h))return'APPSTORE';if(/PLAY STORE/.test(h))return'PLAY';if(/REDDIT/.test(h))return'REDDIT';if(/YOUTUBE/.test(h)||/youtube/i.test(name))return'YOUTUBE';return'OTHER'};
+const detect=(name,t)=>{const h=t.slice(0,300).toUpperCase(),n=String(name||'').toLowerCase();if(/APP STORE/.test(h))return'APPSTORE';if(/PLAY STORE/.test(h))return'PLAY';if(/REDDIT/.test(h))return'REDDIT';if(/YOUTUBE/.test(h))return'YOUTUBE';if(/app ?store|appstore|ios/.test(n))return'APPSTORE';if(/play ?store|playstore|google ?play/.test(n))return'PLAY';if(/reddit/.test(n))return'REDDIT';if(/youtube|\byt/.test(n))return'YOUTUBE';return'OTHER'};
 const URLRE=/https?:\/\/\S+/i;
 function parseBlocks(t,src){const out=[];
  for(const b of t.split(/\n-{4,}\n/)){const L=b.split('\n');let stars=null,date='',body=[];
@@ -607,6 +607,7 @@ function parseReddit(t){const out=[];
  return out.filter(p=>p.text.length>2)}
 function ingest(name,t,forced){t=t.replace(/\r\n/g,'\n');const src=forced||detect(name,t);let ps;
  if(src==='REDDIT'||/^REDDIT RESEARCH/.test(t))ps=parseReddit(t);
+ if(ps&&ps.length){}
  else if(/\n-{4,}\n/.test(t))ps=parseBlocks(t,src);
  else ps=t.split('\n').map(s=>s.trim()).filter(s=>s.length>2).map(text=>({src,date:'',stars:null,text}));
  const links=ps.filter(p=>URLRE.test(p.text)&&p.text.replace(URLRE,'').trim().length<15);const keep=ps.filter(p=>!links.includes(p));
@@ -620,12 +621,12 @@ const fk=s=>String(s||'').toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g,'').sl
 const isDup=p=>{if(p._d===undefined){const k=fk(p.text),x=nrm(p.text);p._d=(k.length>=15&&FP.has(fnv(k)))||(x.length>=20&&BQ.some(q=>x.includes(q)))}return p._d};
 function showInbox(){if(!POSTS.length){$('inbox').textContent='Nothing added yet.';$('dupnote').textContent='';$('go').disabled=true;$('cst').textContent='Add reviews first.';return}
  const by={};POSTS.forEach(p=>{by[p.file]=by[p.file]||{n:0,src:p.src};by[p.file].n++});
- $('inbox').innerHTML=Object.entries(by).map(([f,v])=>`<div>📄 ${esc(f)} · ${esc(SN[v.src]||v.src)} · <b>${fmt(v.n)}</b> post${v.n===1?'':'s'}</div>`).join('')+`<div style="margin-top:8px;color:var(--ink)"><b>${fmt(POSTS.length)}</b> posts in total${POSTS.length>MAX?`; the newest ${MAX} will be coded and ${fmt(POSTS.length-MAX)} left out`:''}.</div>`;
+ $('inbox').innerHTML=Object.entries(by).map(([f,v])=>`<div>📄 ${esc(f)} · <span title="Detected from the file">${esc(SN[v.src]||({APPSTORE:'App Store',OTHER:'Other or mixed'})[v.src]||v.src)}</span> · <b>${fmt(v.n)}</b> post${v.n===1?'':'s'}</div>`).join('')+`<div style="margin-top:8px;color:var(--ink)"><b>${fmt(POSTS.length)}</b> posts in total${POSTS.length>MAX?`; the newest ${MAX} will be coded and ${fmt(POSTS.length-MAX)} left out`:''}.</div>`;
  const nd=POSTS.filter(isDup).length;$('dupnote').textContent=nd?`${fmt(nd)} of these look like reviews already in the baseline${$('skipdup').checked?' and will be skipped':''}.`:'None of these match reviews in the baseline.';
  $('go').disabled=false;$('cst').textContent=samp?'Ready. Press Code posts.':'Coding works when this app is open in Claude.'}
 async function addFiles(files){const ok=[],bad=[];
  for(const f of files){if(!/\.txt$/i.test(f.name)){bad.push(f.name+' (not a .txt file)');continue}
-  try{const t=await f.text();if(!t.trim()){bad.push(f.name+' (empty)');continue}const n=ingest(f.name,t,$('srcsel').value);if(n)ok.push(`${f.name}: ${n} post${n===1?'':'s'}`);else bad.push(f.name+' (no reviews found in it)')}
+  try{const t=await f.text();if(!t.trim()){bad.push(f.name+' (empty)');continue}const n=ingest(f.name,t);if(n)ok.push(`${f.name}: ${n} post${n===1?'':'s'}`);else bad.push(f.name+' (no reviews found in it)')}
   catch(e){bad.push(f.name+' (could not be read)')}}
  $('upmsg').innerHTML=(ok.length?`<span class="ok">✓ Added ${esc(ok.join(', '))}.</span> `:'')+(bad.length?`<span class="err">Not added: ${esc(bad.join(', '))}.</span>`:'')}
 $('file').addEventListener('change',async e=>{await addFiles([...e.target.files]);e.target.value=''});
@@ -638,7 +639,7 @@ dz.addEventListener('dragleave',()=>dz.classList.remove('on'));
 dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('on');addFiles([...(e.dataTransfer&&e.dataTransfer.files||[])])});
 ['dragover','drop'].forEach(ev=>window.addEventListener(ev,e=>{if(!dz.contains(e.target))e.preventDefault()}));
 $('loadtest').onclick=()=>{const n=ingest('test_play_30_reviews.txt',D.testfile,'PLAY');$('upmsg').innerHTML=`<span class="ok">✓ Added test_play_30_reviews.txt: ${n} posts.</span>`};
-$('addPaste').onclick=()=>{const t=$('paste').value.trim();if(!t)return;const n=ingest('Pasted text '+new Date().toLocaleTimeString('en-IN'),t,$('srcsel').value||'OTHER');$('upmsg').innerHTML=`<span class="ok">✓ Added ${n} pasted posts.</span>`;$('paste').value=''};
+$('addPaste').onclick=()=>{const t=$('paste').value.trim();if(!t)return;const n=ingest('Pasted text '+new Date().toLocaleTimeString('en-IN'),t);$('upmsg').innerHTML=`<span class="ok">✓ Added ${n} pasted posts.</span>`;$('paste').value=''};
 $('clear').onclick=()=>{POSTS=[];$('linkwarn').innerHTML='';$('upmsg').textContent='';showInbox()};
 const CATK=Object.keys(CAT).concat(['instahelp','native_product']);
 const SPEC=`\n\nYou will receive posts as a JSON array of {id, text}. Code every post. Return ONLY a JSON array with one object per post and these keys:
